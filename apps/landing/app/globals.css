@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+/* Dark only, near black with white text and one violet tint. */
+:root {
+  --background: #070708;
+  --foreground: #ffffff;
+  --card: #0e0e10;
+  --muted: #18181b;
+  --muted-foreground: rgb(255 255 255 / 0.74);
+  --faint: rgb(255 255 255 / 0.52);
+  --border: rgb(255 255 255 / 0.08);
+  --primary: #8b5cf6;
+  --radius: 6px;
+  /* The dashboard's #2a2a2a and #5c5c5c scrollbar thumb, as white over this background. */
+  --scrollbar: rgb(255 255 255 / 0.14);
+  --scrollbar-hover: rgb(255 255 255 / 0.34);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --radius: var(--radius);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.65;
+    overflow-x: clip;
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    letter-spacing: 0;
+  }
+  :focus-visible {
+    outline: 1px solid var(--primary);
+    outline-offset: 0;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+  /* With JavaScript off, every accordion answer shows open. The !important is
+     required: preflight's [hidden] rule is important too, and important rules
+     prefer the earlier base layer over utilities. */
+  html:not(.js) [data-slot="accordion-content"][hidden] {
+    display: block !important;
+  }
+}
+
+/* Scrollbars match the dashboard: a thin rounded thumb on no track, the transparent
+   border insetting it from the edge. Chrome ignores the pseudo-elements once
+   scrollbar-color is set, so that is only for Firefox. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--scrollbar) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-hover);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+}
+
+/* Inner scrollers that should barely show: a thin bar whose thumb stays transparent
+   until the pointer or keyboard focus is on the scroller. Scrolling itself is untouched.
+   This uses the standard properties, not the pseudo-elements above: Chrome does not
+   repaint a ::-webkit-scrollbar-thumb when its scroller starts being hovered. */
+.scrollbar-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.scrollbar-quiet:hover,
+.scrollbar-quiet:focus-within {
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+/* Short viewports: at xl and up, tighten sections so a split still fits one screen. */
+@custom-variant short (@media (max-height: 700px));
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Page headline. */
+@utility display {
+  font-size: clamp(2.5rem, 4.2vw, 4rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+/* Section headings. */
+@utility title {
+  font-size: clamp(1.75rem, 2.2vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+/* Reveal-on-scroll. Content stays visible without JS: the inline head script adds
+   `js` to <html>, and only then do un-revealed blocks start hidden until `reveal-in`. */
+.reveal {
+  transition:
+    opacity 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.js .reveal:not(.reveal-in) {
+  opacity: 0;
+  transform: translateY(0.75rem);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Terminal block cursor. Used as `blink 1s steps(1) infinite`. */
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* The idle bar draining toward sleep. Used as `drain 8s linear forwards`. */
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* One white flash on a race lane's time as it finishes, settling back to its class colour. */
+@keyframes finish-flash {
+  from {
+    color: rgb(255 255 255);
+  }
+}
+
+/* Lenis smooth scroll: keep native scroll-behavior out of the way while Lenis
+   smooths, and let nested scrollers opt out with `data-lenis-prevent`. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Section dividers draw left to right the first time they enter view. The hidden
+   state only exists under `.js`, so the lines are present without JavaScript. */
+.draw {
+  transform-origin: left;
+}
+.js .draw:not(.draw-in) {
+  transform: scaleX(0);
+}
+.js .draw-in {
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Fade-and-grow variant of `.reveal` for positioned children such as the provider
+   ring nodes; `scale` composes with the translate transforms on those nodes. */
+.reveal-scale {
+  transition:
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.js .reveal-scale:not(.reveal-in) {
+  opacity: 0;
+  scale: 0.9;
+}
+
+/* Tabs panels crossfade on switch: inactive panels stay mounted and rendered
+   (the display override) so the outgoing shot can fade. `[hidden]` doubles as the
+   inactive marker — it keeps panels off screen, unclickable and out of the a11y
+   tree — while `data-ending-style` keeps the closing panel visible just long
+   enough to fade, and `data-starting-style` gives the opening panel its start
+   pose. Without JS `hidden` hides panels as usual. */
+.js [data-slot="tabs-content"] {
+  transition:
+    opacity 220ms ease-out,
+    translate 220ms ease-out;
+}
+.js [data-slot="tabs-content"][hidden] {
+  display: block !important;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 6px;
+}
+.js [data-slot="tabs-content"][hidden][data-ending-style] {
+  visibility: visible;
+}
+.js [data-slot="tabs-content"][data-starting-style] {
+  opacity: 0;
+  translate: 0 6px;
+}
+
+/* Diagram wires draw (solid wires, via dashoffset) or fade (dashed wires) in on
+   first entry, then packets start. Without JavaScript every wire renders drawn. */
+.js .wire-draw:not(.wire-drawn) {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.js .wire-draw.wire-drawn {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 700ms ease-out;
+}
+.js .wire-fade:not(.wire-drawn) {
+  stroke-opacity: 0;
+}
+.js .wire-fade.wire-drawn {
+  transition: stroke-opacity 500ms ease-out;
+}
+
+/* The diagram's VM cards pick random providers once JavaScript runs; see VmNode. */
+.js .provider-pick:not(.provider-picked) {
+  opacity: 0;
+}
+.js .provider-pick.provider-picked {
+  transition: opacity 300ms ease-out;
+}
+
+/* Fade to the element's natural opacity; paired with `backwards` fill so entrance
+   delays hold the hidden state without pinning the final value after it ends. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Hairlines scaling in along their axis, for the hero's line system on load. */
+@keyframes draw-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes draw-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* One violet ring expanding slowly behind the hero diagram's bridge tile. */
+@keyframes pulse-ring {
+  from {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}

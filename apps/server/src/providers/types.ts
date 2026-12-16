@@ -1,0 +1,172 @@
+import { SandboxError, type Preview, type SandboxBase } from "@opencoredev/sandbox-sdk";
+import type { SandboxInfo } from "@opencoredev/sandbox-sdk/provider";
+import type { ProviderFeatures, ProviderField, ProviderId, SelectOption, SpotCapacity, VmSize } from "@vmbridge/contracts";
+
+/** The provider-neutral sandbox handle: commands, files, background processes, previews. */
+export type Box = SandboxBase<unknown>;
+
+export type ProviderState = "running" | "paused" | "stopped";
+
+/**
+ * Mark `noCapacity` errors, and which kind each is. Hints, because the sandbox SDK rebuilds errors that pass through
+ * it as plain `SandboxError`s, keeping only their message, code and hint.
+ */
+const noCapacityHint = "VM Bridge keeps trying and tells you when it is up.";
+const takenBackHint = "VM Bridge connects to it once it starts again, and tells you when it is up.";
+
+/**
+ * The provider has no machine for the VM right now, but should later: AWS with no spot capacity to start it, or
+ * `takenBack`, a spot instance AWS stopped to take its capacity back, which only AWS can start again. The fleet keeps
+ * trying (see `Fleet.retryWaiting`) instead of giving up on the VM.
+ */
+export const noCapacity = (message: string, provider: string, sandboxId: string, takenBack = false) =>
+  new SandboxError(message, { code: "unavailable", provider, sandboxId, retryable: true, hint: takenBack ? takenBackHint : noCapacityHint });
+
+export const isNoCapacity = (error: unknown): error is SandboxError =>
+  error instanceof SandboxError && (error.hint === noCapacityHint || error.hint === takenBackHint);
+
+/** A `noCapacity` error for a machine the provider took back. */
+export const isTakenBack = (error: unknown) => error instanceof SandboxError && error.hint === takenBackHint;
+
+export interface CreateVm {
+  /** Stop before starting another attempt. A submitted create must return its handle for cleanup. */
+  signal?: AbortSignal;
+  /** VM Bridge's own VM ID, used as the provider key so a retried create finds the same sandbox. */
+  key: string;
+  size: VmSize;
+  labels: Record<string, string>;
+  /** Ports VM Bridge needs reachable: T3's and OpenCode's. */
+  ports: number[];
+}
+
+export interface SleepResult {
+  /** Set when sleeping replaced the sandbox with a checkpoint (the sandbox itself is gone). */
+  checkpoint?: string;
+}
+
+export interface WakeVm extends CreateVm {
+  sandboxId: string;
+  checkpoint: string | null;
+}
+
+/** A live, view-only stream of a VM's screen: a WebSocket carrying RFB (VNC), opened with these subprotocols. */
+export interface ScreenStream {
+  url: URL;
+  /** They hold the stream's one-use credential, so they never leave VM Bridge. */
+  protocols: string[];
+}
+
+/** The machine a VM runs on, for providers whose VMs each run on their own (AWS). */
+export interface MachineInfo {
+  /** The machine's own name, such as an EC2 instance's Name tag. Null: it has none, and the VM keeps its name. */
+  name: string | null;
+  /** Such as "t3.large, spot". */
+  machine: string;
+  /** USD per hour awake, or null when the price could not be read. */
+  runningHourly: number | null;
+  /** USD per hour asleep, for the disk kept. */
+  asleepHourly: number | null;
+  /** For spot machines, the provider's spot capacity for it. Null for others, or when it could not be read. */
+  spotCapacity: SpotCapacity | null;
+}
+
+export interface Driver {
+  /** Expose a bridge-side peer relay on the VM's loopback interface over SSH. */
+  reverse?(id: string, remote: number, local: number): Promise<() => void>;
+  readonly id: ProviderId;
+  /** Throws a readable error when the credentials are missing or rejected. */
+  verify(): Promise<void>;
+  /** Choices for a `select` field, such as Boat environments. */
+  options(field: string): Promise<SelectOption[]>;
+  /** With `from`, starts from a base snapshot `snapshot` made, which fixes the machine size. */
+  create(input: CreateVm, from?: string): Promise<Box>;
+  /** Saves a VM's disk as a base snapshot new VMs can start from. Absent when the provider cannot. */
+  snapshot?(box: Box): Promise<string>;
+  connect(sandboxId: string): Promise<Box>;
+  /**
+   * Every sandbox carrying `labels`, with the key and labels it was created with. Providers that cannot read a sleeping
+   * sandbox's labels without waking it (boxd) leave sleeping ones out.
+   */
+  list(labels: Record<string, string>): Promise<SandboxInfo[]>;
+  /** Provider state of every sandbox carrying `labels`. Absent IDs no longer exist. */
+  states(labels: Record<string, string>): Promise<Map<string, ProviderState>>;
+  sleep(box: Box): Promise<SleepResult>;
+  /** Wakes a sleeping VM. The returned box can have a new ID when the provider restores from a checkpoint. */
+  wake(vm: WakeVm): Promise<Box>;
+  /** Extends provider-side auto-stop timers while agents work. */
+  keepAlive(box: Box): Promise<void>;
+  destroy(sandboxId: string): Promise<void>;
+  /** Deletes a checkpoint `sleep` made, or a base snapshot `snapshot` made, once nothing needs it. One already gone is fine. */
+  deleteCheckpoint(checkpoint: string): Promise<void>;
+  /** A stream of the VM's screen, or null while it is not running. Never wakes it. Present when the definition's `screen` is. */
+  screen?(sandboxId: string): Promise<ScreenStream | null>;
+  /**
+   * A preview of a port other than T3's. Absent: `box.preview(port)`, which suits providers that give each port its own
+   * preview. boxd's preview points the machine's one default route at the port, which would take it from T3.
+   */
+  preview?(box: Box, port: number): Promise<Preview>;
+  /** This VM's own machine and prices. Absent: the provider's published prices by size (pricing.ts). */
+  machine?(sandboxId: string): Promise<MachineInfo>;
+  /**
+   * The sandboxes among `sandboxIds` the provider is about to take back, such as spot instances AWS marked for stopping,
+   * which it does two minutes ahead. Absent: the provider never does.
+   */
+  reclaiming?(sandboxIds: string[]): Promise<Set<string>>;
+}
+
+export interface ProviderDefinition {
+  id: ProviderId;
+  label: string;
+  website: string;
+  fields: ProviderField[];
+  features: ProviderFeatures;
+  sizes: Record<VmSize, string>;
+  /** The size new VMs get unless a setting or repository rule picks one: the closest to 2 vCPU and 8 GB. */
+  defaultSize: VmSize;
+  /** Its VMs have a desktop VM Bridge can stream to a watch link (see watch/). */
+  screen?: boolean;
+  /**
+   * Its VMs run on machines the user already has (AWS): a new VM starts one instead of creating it, and deleting the VM
+   * stops the machine and frees it instead of deleting it. Sizes mean nothing, so none is asked for.
+   */
+  existingMachines?: boolean;
+  /** With `existingMachines`: how many VMs its settings allow at once, one for each machine picked. */
+  machineCount?(values: Record<string, string>): number;
+  /** Hidden in Accounts unless enabled when VM Bridge starts (see `providerEnabled`) or already added. */
+  experimental?: boolean;
+  /** It can be connected by signing in, instead of its key field (Boat, see boat-sign-in.ts). */
+  signIn?: boolean;
+  /** Why a new value for a secret field cannot be saved, or null when it can. Absent: any value can. */
+  check?(field: string, value: string): Promise<string | null>;
+  open(config: ProviderConfig): Driver;
+}
+
+export interface ProviderConfig {
+  /** Field values by key: secrets and plain options together. */
+  values: Record<string, string>;
+  /** The provider's sign-in, connected or not. While connected, the provider uses it instead of its key field. */
+  signIn?: SignIn;
+  /** The saved values now, for VMs still open on this driver after they changed (Boat reads its key per request). */
+  latest?: () => Record<string, string>;
+}
+
+/** A sign-in that can be connected and disconnected while drivers and their VMs stay open. */
+export interface SignIn extends Credentials {
+  connected(): boolean;
+}
+
+/** Bearer credentials that may change while a driver is open, such as OAuth tokens. */
+export interface Credentials {
+  /** The token for the next request. */
+  token(): Promise<string>;
+  /** Gets a new token after the provider refused the current one. */
+  refresh(): Promise<void>;
+  /** Values errors must never show. */
+  secretValues(): string[];
+}
+
+export function required(config: ProviderConfig, key: string, label: string): string {
+  const value = config.values[key];
+  if (!value) throw new Error(`${label} is not set.`);
+  return value;
+}

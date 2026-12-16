@@ -1,0 +1,327 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@xyflow/react/dist/base.css";
+
+/* Latin only, as in fonts.css. */
+@font-face {
+  font-family: "Fragment Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource/fragment-mono/files/fragment-mono-latin-400-normal.woff2") format("woff2");
+}
+
+/* The variants shadcn's components rely on (from shadcn/tailwind.css). */
+@custom-variant dark (&:is(.dark *));
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-unchecked {
+  &:where([data-state="unchecked"]),
+  &:where([data-unchecked]:not([data-unchecked="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+/* Dark only, on pure black. */
+:root {
+  --radius: 0.625rem;
+  --background: #000000;
+  --foreground: #ededed;
+  --card: #0a0a0a;
+  --card-foreground: #ededed;
+  --popover: #0f0f0f;
+  --popover-foreground: #ededed;
+  --primary: #8b5cf6;
+  --primary-foreground: #ffffff;
+  --secondary: #161616;
+  --secondary-foreground: #ededed;
+  --muted: #141414;
+  --muted-foreground: #8f8f8f;
+  --accent: #1a1a1a;
+  --accent-foreground: #ededed;
+  --destructive: #f2555a;
+  --border: #1f1f1f;
+  --input: #2a2a2a;
+  --ring: #8b5cf6;
+  --success: #3ecf8e;
+  --warning: #f5b74e;
+  --faint: #5c5c5c;
+}
+
+@theme inline {
+  --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fragment Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-faint: var(--faint);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color-scheme: dark;
+  }
+}
+
+/* A thin rounded thumb on no track. The transparent border insets the thumb from the edge.
+   Chrome ignores these pseudo-elements once scrollbar-color is set, so that is only for Firefox. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--input) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--faint);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+}
+
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: #262626;
+  --xy-handle-background-color: #333;
+  --xy-handle-border-color: #000;
+}
+
+/* Nodes are focusable wrappers around rounded-xl cards; match the card radius
+   so the keyboard focus outline follows the card instead of a square box. */
+.react-flow__node {
+  border-radius: var(--radius-xl);
+}
+
+.react-flow__handle {
+  opacity: 0;
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+/* Onboarding motion. Transform and opacity only, each runs once, and reduced motion keeps just the fades. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ring-out {
+  from {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+@keyframes spark {
+  from {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateY(calc(var(--distance) * -1)) scale(0.3);
+  }
+}
+
+.rise,
+.stagger > * {
+  animation: rise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.stagger > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.stagger > :nth-child(4) {
+  animation-delay: 150ms;
+}
+.stagger > :nth-child(n + 5) {
+  animation-delay: 200ms;
+}
+.pop-in {
+  animation: pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.celebrate-badge {
+  animation: pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.celebrate-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: check-draw 360ms 220ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.celebrate-ring {
+  opacity: 0;
+  animation: ring-out 700ms 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.celebrate-spark {
+  opacity: 0;
+  animation: spark 650ms 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A step change slides only the step's content, out one way and in from the other. */
+:root {
+  --step-shift: 16px;
+}
+:root[data-step-transition="back"] {
+  --step-shift: -16px;
+}
+:root[data-step-transition]::view-transition-old(root),
+:root[data-step-transition]::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(step) {
+  animation: step-out 160ms ease-in both;
+}
+::view-transition-new(step) {
+  animation: step-in 320ms 60ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes step-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--step-shift) * -1));
+  }
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--step-shift));
+  }
+}
+/* Finishing onboarding: its panel grows into the dashboard's. */
+::view-transition-group(panel) {
+  animation-duration: 450ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .stagger > *,
+  .pop-in,
+  .celebrate-badge {
+    animation-name: fade;
+  }
+  .celebrate-ring,
+  .celebrate-spark {
+    display: none;
+  }
+  .celebrate-check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  ::view-transition-old(step) {
+    animation: 160ms ease-in both reverse fade;
+  }
+  ::view-transition-new(step) {
+    animation: 200ms ease-out both fade;
+  }
+  ::view-transition-group(panel) {
+    animation: none;
+  }
+}
